@@ -329,14 +329,31 @@ function DOTSection({ driverId, adminDriver }) {
 function DriverDetail({ selected, sd, dStats, adminDriver, onBack }) {
   const [assignments, setAssignments] = useState([])
   const [modules, setModules]         = useState([])
+  const [docs, setDocs]               = useState([])
   const [showForm, setShowForm]       = useState(false)
   const [form, setForm] = useState({ module_id: '', reason: '', due_date: '', points_bonus: 25 })
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (sd?.id) loadAssignments(sd.id)
+    if (sd?.id) {
+      loadAssignments(sd.id)
+      loadDocs(sd.id, sd.company_id)
+    }
     loadModules()
   }, [sd])
+
+  async function loadDocs(driverId, companyId) {
+    const [{ data: direct }, { data: fleet }] = await Promise.all([
+      supabase.from('fleet_documents').select('*').eq('vehicle_id', driverId).order('created_at', { ascending: false }),
+      supabase.from('fleet_documents').select('*').is('vehicle_id', null).in('fleet', ['all', companyId]).order('created_at', { ascending: false }),
+    ])
+    setDocs([...(direct ?? []), ...(fleet ?? [])])
+  }
+
+  async function openDoc(doc) {
+    const { data } = await supabase.storage.from('fleet-documents').createSignedUrl(doc.file_path, 3600)
+    if (data?.signedUrl) window.open(data.signedUrl, '_blank')
+  }
 
   async function loadAssignments(driverId) {
     const { data } = await supabase
@@ -471,6 +488,39 @@ function DriverDetail({ selected, sd, dStats, adminDriver, onBack }) {
 
       {/* DOT Roadside Inspections */}
       <DOTSection driverId={sd?.id} adminDriver={adminDriver} />
+
+      {/* Documents */}
+      <div className="detail-section" style={{ marginTop: 20 }}>
+        <div className="detail-section-title" style={{ fontSize: 13, marginBottom: 10 }}>Documents</div>
+        {!sd ? (
+          <p className="empty-state">Driver needs a portal account before documents can be assigned.</p>
+        ) : docs.length === 0 ? (
+          <p className="empty-state">No documents assigned to this driver yet. Upload from the Documents tab.</p>
+        ) : (
+          <div className="doc-list">
+            {docs.map(doc => (
+              <div key={doc.id} className="doc-row" style={{ padding: '8px 12px' }}>
+                <div className="doc-icon" style={{ fontSize: 16 }}>
+                  {doc.file_type?.includes('pdf') ? '📄' : doc.file_type?.includes('image') ? '🖼️' : '📋'}
+                </div>
+                <div className="doc-info">
+                  <div className="doc-name" style={{ fontSize: 13 }}>{doc.name}</div>
+                  {doc.description && <div className="doc-desc">{doc.description}</div>}
+                  <div className="doc-meta">
+                    <span className="doc-fleet-chip" style={{ fontSize: 11 }}>
+                      {doc.vehicle_id ? 'Direct' : doc.fleet === 'all' ? 'All Drivers' : doc.fleet === 'carat' ? 'Carat Fleet' : 'PFT Fleet'}
+                    </span>
+                    <span style={{ color: 'var(--text-3)', fontSize: 11 }}>
+                      {new Date(doc.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </span>
+                  </div>
+                </div>
+                <button className="btn-link" style={{ fontSize: 12 }} onClick={() => openDoc(doc)}>View ↗</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Training Assignments */}
       <div className="detail-section" style={{ marginTop: 20 }}>
@@ -627,6 +677,7 @@ export default function AdminDrivers() {
       } else {
         setCreateMsg({ type: 'success', text: `Account created for ${json.email}` })
         setCreateForm({ email: '', password: '', confirm: '' })
+        await load()
       }
     } catch (e) {
       setCreateMsg({ type: 'error', text: 'Network error. Check that the edge function is deployed.' })
