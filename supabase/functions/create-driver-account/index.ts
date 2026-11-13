@@ -29,9 +29,9 @@ Deno.serve(async (req) => {
   if (!callerDriver?.is_admin) return new Response('Forbidden', { status: 403, headers: corsHeaders })
 
   // Parse request
-  const { email, password } = await req.json()
-  if (!email || !password) {
-    return new Response(JSON.stringify({ error: 'Email and password are required' }), {
+  const { name, email, company_id, password } = await req.json()
+  if (!name || !email || !password) {
+    return new Response(JSON.stringify({ error: 'Name, email and password are required' }), {
       status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   }
@@ -55,6 +55,25 @@ Deno.serve(async (req) => {
   if (error) {
     return new Response(JSON.stringify({ error: error.message }), {
       status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    })
+  }
+
+  // Insert drivers row so the portal can find this user
+  const { error: insertError } = await adminClient
+    .from('drivers')
+    .insert({
+      id: data.user.id,
+      email: data.user.email,
+      name: name.trim(),
+      company_id: company_id ?? 'carat',
+      is_active: true,
+      is_admin: false,
+    })
+
+  if (insertError) {
+    // Auth user was created; return success but surface the warning
+    return new Response(JSON.stringify({ id: data.user.id, email: data.user.email, warning: insertError.message }), {
+      status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   }
 

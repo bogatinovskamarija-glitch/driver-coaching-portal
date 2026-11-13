@@ -648,15 +648,15 @@ export default function AdminDrivers() {
   const [selected, setSelected]       = useState(null)
   const [stats, setStats]             = useState({})
   const [showCreate, setShowCreate]   = useState(false)
-  const [createForm, setCreateForm]   = useState({ email: '', password: '', confirm: '' })
+  const [createForm, setCreateForm]   = useState({ name: '', email: '', company_id: 'carat', password: '', confirm: '' })
   const [creating, setCreating]       = useState(false)
   const [createMsg, setCreateMsg]     = useState(null) // { type: 'success'|'error', text: '' }
 
   useEffect(() => { load() }, [])
 
   async function createAccount() {
-    const { email, password, confirm } = createForm
-    if (!email.trim() || !password) { setCreateMsg({ type: 'error', text: 'Email and password are required.' }); return }
+    const { name, email, company_id, password, confirm } = createForm
+    if (!name.trim() || !email.trim() || !password) { setCreateMsg({ type: 'error', text: 'Name, email and password are required.' }); return }
     if (password !== confirm) { setCreateMsg({ type: 'error', text: 'Passwords do not match.' }); return }
     if (password.length < 6) { setCreateMsg({ type: 'error', text: 'Password must be at least 6 characters.' }); return }
     setCreating(true)
@@ -669,14 +669,14 @@ export default function AdminDrivers() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase(), company_id, password }),
       })
       const json = await res.json()
       if (!res.ok) {
         setCreateMsg({ type: 'error', text: json.error ?? 'Failed to create account.' })
       } else {
         setCreateMsg({ type: 'success', text: `Account created for ${json.email}` })
-        setCreateForm({ email: '', password: '', confirm: '' })
+        setCreateForm({ name: '', email: '', company_id: 'carat', password: '', confirm: '' })
         await load()
       }
     } catch (e) {
@@ -746,6 +746,22 @@ export default function AdminDrivers() {
       {showCreate && (
         <div className="assign-form" style={{ marginBottom: 16 }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 12 }}>Create Driver Login</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <div className="cf-row" style={{ flex: 2 }}>
+              <label className="cf-label">Driver Name *</label>
+              <input className="cf-input" type="text" placeholder="Full name"
+                value={createForm.name}
+                onChange={e => setCreateForm(f => ({ ...f, name: e.target.value }))} />
+            </div>
+            <div className="cf-row" style={{ flex: 1 }}>
+              <label className="cf-label">Company *</label>
+              <select className="cf-input" value={createForm.company_id}
+                onChange={e => setCreateForm(f => ({ ...f, company_id: e.target.value }))}>
+                <option value="carat">◆ Carat</option>
+                <option value="pft">⬡ PFT</option>
+              </select>
+            </div>
+          </div>
           <div className="cf-row">
             <label className="cf-label">Email *</label>
             <input className="cf-input" type="email" placeholder="driver@example.com"
@@ -781,7 +797,7 @@ export default function AdminDrivers() {
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn-link" onClick={() => { setShowCreate(false); setCreateMsg(null) }}>Cancel</button>
               <button className="btn-primary" onClick={createAccount}
-                disabled={!createForm.email || !createForm.password || creating}>
+                disabled={!createForm.name || !createForm.email || !createForm.password || creating}>
                 {creating ? 'Creating…' : 'Create Account'}
               </button>
             </div>
