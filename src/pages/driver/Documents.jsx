@@ -82,18 +82,32 @@ export default function Documents() {
       setTruck(t)
       setTrailer(tr)
 
-      // Fetch uploaded fleet documents scoped to this driver/vehicle
+      // Fetch uploaded fleet documents — by unit_id (new) + legacy vehicle_id + fleet-wide
+      let unitId = null
+      if (t?.id) {
+        const { data: unitData } = await supabase
+          .from('units')
+          .select('id')
+          .eq('clickup_task_id', t.id)
+          .maybeSingle()
+        unitId = unitData?.id ?? null
+      }
+
       const vehicleIds = [driver.id]
       if (t?.id)  vehicleIds.push(t.id)
       if (tr?.id) vehicleIds.push(tr.id)
 
-      const [{ data: vehicleDocs }, { data: fleetDocs }] = await Promise.all([
+      const queries = [
         supabase.from('fleet_documents').select('*').in('vehicle_id', vehicleIds),
         supabase.from('fleet_documents').select('*').is('vehicle_id', null).in('fleet', ['all', driver.company_id]),
-      ])
-      const merged = [...(vehicleDocs ?? []), ...(fleetDocs ?? [])]
-      merged.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-      setUploadedDocs(merged)
+      ]
+      if (unitId) queries.push(supabase.from('fleet_documents').select('*').eq('unit_id', unitId))
+
+      const results = await Promise.all(queries)
+      const all = results.flatMap(r => r.data ?? [])
+      const unique = [...new Map(all.map(d => [d.id, d])).values()]
+      unique.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      setUploadedDocs(unique)
     } catch (e) {
       setError('Failed to load documents. Check your connection.')
     } finally {

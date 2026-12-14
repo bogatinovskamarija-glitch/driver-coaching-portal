@@ -2037,6 +2037,50 @@ button { cursor: pointer; font: inherit; border: none; background: none; color: 
   border-radius: 20px; background: rgba(212,175,55,.12); color: var(--accent);
 }
 .doc-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.doc-reassign-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* ─── Unit cards ─────────────────────────────────────────── */
+.units-list { display: flex; flex-direction: column; gap: 8px; }
+.unit-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.unit-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 14px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  gap: 10px;
+}
+.unit-card-header:hover { background: var(--bg-3); }
+.unit-card-left  { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.unit-card-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.unit-number     { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.unit-company-badge {
+  font-size: 11px; font-weight: 600; padding: 2px 8px;
+  border-radius: 20px; border: 1px solid var(--border);
+}
+.unit-company-badge.carat { background: rgba(212,175,55,.12); color: var(--accent); }
+.unit-company-badge.pft   { background: rgba(100,160,255,.12); color: #64a0ff; }
+.unit-drivers-badge {
+  font-size: 12px; color: var(--text-2);
+}
+.unit-doc-count  { font-size: 12px; color: var(--text-3); }
+.unit-card-body  { padding: 0 14px 14px; }
+.unit-empty      { font-size: 12px; color: var(--text-3); padding: 8px 0; margin: 0; }
+.unit-add-doc    { font-size: 12px; margin-top: 10px; padding: 0; }
+.unit-section-label {
+  font-size: 11px; font-weight: 700; color: var(--text-3);
+  text-transform: uppercase; letter-spacing: .06em;
+  padding: 4px 0 8px;
+}
 
 /* ─── Driver Docs page ───────────────────────────────────── */
 .driver-docs { padding-bottom: 24px; }
