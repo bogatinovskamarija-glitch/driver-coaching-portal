@@ -339,6 +339,7 @@ function DriverDetail({ selected, sd, dStats, adminDriver, units, onBack }) {
   const [showUnitForm, setShowUnitForm]   = useState(false)
   const [selectedUnitId, setSelectedUnitId] = useState('')
   const [savingUnit, setSavingUnit]       = useState(false)
+  const [unitError, setUnitError]         = useState(null)
 
   useEffect(() => {
     if (sd?.id) {
@@ -361,18 +362,24 @@ function DriverDetail({ selected, sd, dStats, adminDriver, units, onBack }) {
   }
 
   async function saveUnit() {
-    if (!sd?.id) return
+    if (!sd?.id) {
+      setUnitError('Driver needs a portal account before a unit can be assigned.')
+      return
+    }
     setSavingUnit(true)
+    setUnitError(null)
     // Deactivate old assignment
     if (driverUnitId) {
-      await supabase.from('driver_units').update({ is_active: false }).eq('id', driverUnitId)
+      const { error: e1 } = await supabase.from('driver_units').update({ is_active: false }).eq('id', driverUnitId)
+      if (e1) { setUnitError(e1.message); setSavingUnit(false); return }
     }
     // Insert or reactivate assignment if a unit was selected
     if (selectedUnitId) {
-      await supabase.from('driver_units').upsert(
+      const { error: e2 } = await supabase.from('driver_units').upsert(
         { driver_id: sd.id, unit_id: selectedUnitId, is_active: true, assigned_at: new Date().toISOString() },
         { onConflict: 'driver_id,unit_id' }
       )
+      if (e2) { setUnitError(e2.message); setSavingUnit(false); return }
     }
     setShowUnitForm(false)
     setSelectedUnitId('')
@@ -512,6 +519,9 @@ function DriverDetail({ selected, sd, dStats, adminDriver, units, onBack }) {
               {savingUnit ? 'Saving…' : 'Save'}
             </button>
           </div>
+        )}
+        {unitError && (
+          <div style={{ marginTop: 8, fontSize: 12, color: '#ef4444', fontWeight: 500 }}>⚠️ {unitError}</div>
         )}
       </div>
 
