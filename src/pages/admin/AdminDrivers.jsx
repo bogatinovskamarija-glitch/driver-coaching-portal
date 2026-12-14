@@ -384,15 +384,33 @@ function DriverDetail({ selected, sd, dStats, adminDriver, units, onBack }) {
     setShowUnitForm(false)
     setSelectedUnitId('')
     await loadUnit(sd.id)
+    await loadDocs(sd.id, sd.company_id)
     setSavingUnit(false)
   }
 
   async function loadDocs(driverId, companyId) {
-    const [{ data: direct }, { data: fleet }] = await Promise.all([
+    // Get this driver's active unit assignment
+    const { data: duData } = await supabase
+      .from('driver_units')
+      .select('unit_id')
+      .eq('driver_id', driverId)
+      .eq('is_active', true)
+      .maybeSingle()
+    const unitId = duData?.unit_id ?? null
+
+    const queries = [
       supabase.from('fleet_documents').select('*').eq('vehicle_id', driverId).order('created_at', { ascending: false }),
       supabase.from('fleet_documents').select('*').is('vehicle_id', null).in('fleet', ['all', companyId]).order('created_at', { ascending: false }),
-    ])
-    setDocs([...(direct ?? []), ...(fleet ?? [])])
+    ]
+    if (unitId) queries.push(
+      supabase.from('fleet_documents').select('*').eq('unit_id', unitId).order('created_at', { ascending: false })
+    )
+
+    const results = await Promise.all(queries)
+    const all = results.flatMap(r => r.data ?? [])
+    const unique = [...new Map(all.map(d => [d.id, d])).values()]
+    unique.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    setDocs(unique)
   }
 
   async function openDoc(doc) {
