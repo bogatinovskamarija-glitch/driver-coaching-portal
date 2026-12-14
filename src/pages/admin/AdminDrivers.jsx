@@ -503,17 +503,12 @@ function DriverDetail({ selected, sd, dStats, adminDriver, units, onBack }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <select className="cf-input" style={{ flex: '1 1 180px' }} value={selectedUnitId} onChange={e => setSelectedUnitId(e.target.value)}>
               <option value="">— Unassign (no unit) —</option>
-              {units.filter(u => u.company_id === (sd?.company_id ?? selected.company)).map(u => (
-                <option key={u.id} value={u.id}>🚛 {u.unit_number}</option>
+              {units.length === 0 && <option disabled>No units loaded</option>}
+              {units.map(u => (
+                <option key={u.id} value={u.id}>
+                  🚛 {u.unit_number} {u.company_id === 'pft' ? '(PFT)' : ''}
+                </option>
               ))}
-              {units.filter(u => u.company_id !== (sd?.company_id ?? selected.company)).length > 0 && (
-                <>
-                  <option disabled>─── Other company ───</option>
-                  {units.filter(u => u.company_id !== (sd?.company_id ?? selected.company)).map(u => (
-                    <option key={u.id} value={u.id}>🚛 {u.unit_number} ({u.company_id === 'carat' ? 'Carat' : 'PFT'})</option>
-                  ))}
-                </>
-              )}
             </select>
             <button className="btn-primary" style={{ fontSize: 12, padding: '6px 14px' }} onClick={saveUnit} disabled={savingUnit}>
               {savingUnit ? 'Saving…' : 'Save'}
@@ -821,7 +816,7 @@ export default function AdminDrivers() {
         dStats={dStats}
         adminDriver={adminDriver}
         units={units}
-        onBack={() => setSelected(null)}
+        onBack={() => { setSelected(null); load() }}
       />
     )
   }

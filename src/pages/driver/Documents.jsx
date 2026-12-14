@@ -84,6 +84,7 @@ export default function Documents() {
 
       // Fetch uploaded fleet documents — by unit_id (new) + legacy vehicle_id + fleet-wide
       let unitId = null
+      // 1. Look up unit via ClickUp truck task ID (legacy backfill path)
       if (t?.id) {
         const { data: unitData } = await supabase
           .from('units')
@@ -92,6 +93,14 @@ export default function Documents() {
           .maybeSingle()
         unitId = unitData?.id ?? null
       }
+      // 2. Also check driver_units direct assignment (new path — overrides if set)
+      const { data: duData } = await supabase
+        .from('driver_units')
+        .select('unit_id')
+        .eq('driver_id', driver.id)
+        .eq('is_active', true)
+        .maybeSingle()
+      if (duData?.unit_id) unitId = duData.unit_id
 
       const vehicleIds = [driver.id]
       if (t?.id)  vehicleIds.push(t.id)
