@@ -326,21 +326,59 @@ function DOTSection({ driverId, adminDriver }) {
   )
 }
 
-function DriverDetail({ selected, sd, dStats, adminDriver, onBack }) {
+function DriverDetail({ selected, sd, dStats, adminDriver, units, onBack }) {
   const [assignments, setAssignments] = useState([])
   const [modules, setModules]         = useState([])
   const [docs, setDocs]               = useState([])
   const [showForm, setShowForm]       = useState(false)
   const [form, setForm] = useState({ module_id: '', reason: '', due_date: '', points_bonus: 25 })
   const [saving, setSaving] = useState(false)
+  // Unit assignment
+  const [currentUnit, setCurrentUnit]     = useState(null)   // { id, unit_number, company_id }
+  const [driverUnitId, setDriverUnitId]   = useState(null)   // driver_units.id
+  const [showUnitForm, setShowUnitForm]   = useState(false)
+  const [selectedUnitId, setSelectedUnitId] = useState('')
+  const [savingUnit, setSavingUnit]       = useState(false)
 
   useEffect(() => {
     if (sd?.id) {
       loadAssignments(sd.id)
       loadDocs(sd.id, sd.company_id)
+      loadUnit(sd.id)
     }
     loadModules()
   }, [sd])
+
+  async function loadUnit(driverId) {
+    const { data } = await supabase
+      .from('driver_units')
+      .select('id, unit_id, units(id, unit_number, company_id)')
+      .eq('driver_id', driverId)
+      .eq('is_active', true)
+      .maybeSingle()
+    setCurrentUnit(data?.units ?? null)
+    setDriverUnitId(data?.id ?? null)
+  }
+
+  async function saveUnit() {
+    if (!sd?.id) return
+    setSavingUnit(true)
+    // Deactivate old assignment
+    if (driverUnitId) {
+      await supabase.from('driver_units').update({ is_active: false }).eq('id', driverUnitId)
+    }
+    // Insert or reactivate assignment if a unit was selected
+    if (selectedUnitId) {
+      await supabase.from('driver_units').upsert(
+        { driver_id: sd.id, unit_id: selectedUnitId, is_active: true, assigned_at: new Date().toISOString() },
+        { onConflict: 'driver_id,unit_id' }
+      )
+    }
+    setShowUnitForm(false)
+    setSelectedUnitId('')
+    await loadUnit(sd.id)
+    setSavingUnit(false)
+  }
 
   async function loadDocs(driverId, companyId) {
     const [{ data: direct }, { data: fleet }] = await Promise.all([
@@ -431,6 +469,50 @@ function DriverDetail({ selected, sd, dStats, adminDriver, onBack }) {
             {selected.email} · {selected.company === 'carat' ? '◆ Carat Expedited' : '⬡ Pro Freight'}
           </div>
         </div>
+      </div>
+
+      {/* Unit Assignment */}
+      <div className="detail-section" style={{ marginBottom: 16 }}>
+        <div className="cf-actions" style={{ marginBottom: showUnitForm ? 10 : 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="detail-section-title" style={{ fontSize: 13 }}>Unit Assignment</span>
+            {currentUnit ? (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 15 }}>🚛</span>
+                <strong style={{ fontSize: 14 }}>{currentUnit.unit_number}</strong>
+                <span className={`unit-company-badge ${currentUnit.company_id}`} style={{ fontSize: 11 }}>
+                  {currentUnit.company_id === 'carat' ? '◆ Carat' : '⬡ PFT'}
+                </span>
+              </span>
+            ) : (
+              <span style={{ fontSize: 13, color: 'var(--text-3)' }}>Not assigned to any unit</span>
+            )}
+          </div>
+          <button className="btn-link" style={{ fontSize: 12 }} onClick={() => { setShowUnitForm(v => !v); setSelectedUnitId(currentUnit?.id ?? '') }}>
+            {showUnitForm ? 'Cancel' : currentUnit ? 'Change' : 'Assign Unit'}
+          </button>
+        </div>
+        {showUnitForm && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select className="cf-input" style={{ flex: '1 1 180px' }} value={selectedUnitId} onChange={e => setSelectedUnitId(e.target.value)}>
+              <option value="">— Unassign (no unit) —</option>
+              {units.filter(u => u.company_id === (sd?.company_id ?? selected.company)).map(u => (
+                <option key={u.id} value={u.id}>🚛 {u.unit_number}</option>
+              ))}
+              {units.filter(u => u.company_id !== (sd?.company_id ?? selected.company)).length > 0 && (
+                <>
+                  <option disabled>─── Other company ───</option>
+                  {units.filter(u => u.company_id !== (sd?.company_id ?? selected.company)).map(u => (
+                    <option key={u.id} value={u.id}>🚛 {u.unit_number} ({u.company_id === 'carat' ? 'Carat' : 'PFT'})</option>
+                  ))}
+                </>
+              )}
+            </select>
+            <button className="btn-primary" style={{ fontSize: 12, padding: '6px 14px' }} onClick={saveUnit} disabled={savingUnit}>
+              {savingUnit ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="detail-grid">
@@ -642,6 +724,8 @@ export default function AdminDrivers() {
   const { driver: adminDriver } = useAuth()
   const [drivers, setDrivers]         = useState([])
   const [supaDrivers, setSupaDrivers] = useState([])
+  const [units, setUnits]             = useState([])
+  const [driverUnitMap, setDriverUnitMap] = useState({}) // supabase driver_id -> unit
   const [loading, setLoading]         = useState(true)
   const [search, setSearch]           = useState('')
   const [filter, setFilter]           = useState('all')
@@ -686,16 +770,22 @@ export default function AdminDrivers() {
   }
 
   async function load() {
-    const [clickupList, { data: dbDrivers }, { data: dbStats }] = await Promise.all([
+    const [clickupList, { data: dbDrivers }, { data: dbStats }, { data: unitData }, { data: duData }] = await Promise.all([
       fetchAllDrivers(),
       supabase.from('drivers').select('*').eq('is_active', true),
       supabase.from('driver_stats').select('*'),
+      supabase.from('units').select('*').eq('is_active', true).order('unit_number'),
+      supabase.from('driver_units').select('driver_id, units(id, unit_number, company_id)').eq('is_active', true),
     ])
     const statsMap = {}
     for (const s of (dbStats ?? [])) statsMap[s.driver_id] = s
+    const duMap = {}
+    for (const du of (duData ?? [])) if (du.units) duMap[du.driver_id] = du.units
     setStats(statsMap)
     setDrivers(clickupList ?? [])
     setSupaDrivers(dbDrivers ?? [])
+    setUnits(unitData ?? [])
+    setDriverUnitMap(duMap)
     setLoading(false)
   }
 
@@ -720,6 +810,7 @@ export default function AdminDrivers() {
         sd={sd}
         dStats={dStats}
         adminDriver={adminDriver}
+        units={units}
         onBack={() => setSelected(null)}
       />
     )
@@ -809,7 +900,7 @@ export default function AdminDrivers() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Name</th><th>Company</th><th>CDL</th><th>Med Cert</th>
+              <th>Name</th><th>Company</th><th>Unit</th><th>CDL</th><th>Med Cert</th>
               <th>Points</th><th>Streak</th><th>Portal</th>
             </tr>
           </thead>
@@ -817,6 +908,7 @@ export default function AdminDrivers() {
             {filtered.map((d, i) => {
               const sd     = matchSupa(d)
               const dStats = sd ? stats[sd.id] : null
+              const unit   = sd ? driverUnitMap[sd.id] : null
               return (
                 <tr key={d.id ?? i} className="clickable-row" onClick={() => setSelected(d)}>
                   <td>{d.name}</td>
@@ -824,6 +916,12 @@ export default function AdminDrivers() {
                     <span className={`company-badge ${d.company}`}>
                       {d.company === 'carat' ? '◆ Carat' : '⬡ PFT'}
                     </span>
+                  </td>
+                  <td>
+                    {unit
+                      ? <span style={{ fontSize: 12, fontWeight: 600 }}>🚛 {unit.unit_number}</span>
+                      : <span className="text-muted">—</span>
+                    }
                   </td>
                   <td><ExpiryCell days={d.cdlDaysLeft} display={d.cdlExpiry?.display} /></td>
                   <td><ExpiryCell days={d.medDaysLeft} display={d.medCert?.display} /></td>
